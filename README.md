@@ -44,7 +44,9 @@ WIDS-2026/
 ├── phase1_eda_baseline.ipynb   # EDA, correlation mapping, CV setup, baseline LR
 ├── phase2_feature_engineering.ipynb  # Physics-based feature engineering + CV validation
 ├── phase3_horizon_models.ipynb      # Per-horizon calibrated classifiers + submission
-├── submission_phase3.csv            # Competition submission file
+├── phase4_diagnostic_deep_dive.ipynb # Sub-group diagnostics + ensemble + final submission
+├── submission_phase3.csv            # Phase 3 submission (LR only)
+├── submission_phase4.csv            # Phase 4 submission (LR+GBT ensemble)
 ├── env/                             # Python 3.14 virtual environment
 └── README.md
 ```
@@ -139,6 +141,45 @@ Key insights:
 - 24 monotonicity violations corrected via cumulative maximum
 - 48h model is strongest (AUC=0.8738) — good since it carries 40% of the Brier weight
 - Submission probabilities: 12h mean=0.219, 24h=0.297, 48h=0.366, 72h=1.000
+
+## Phase 4 — Diagnostic Deep Dive & Final Ensemble
+
+Notebook: `phase4_diagnostic_deep_dive.ipynb`
+
+### Sub-Group Error Analysis
+
+Evaluated per-horizon Brier/AUC across three sub-group splits:
+- **Temporal quality:** Low-res vs high-res observations
+- **Ignition timing:** Afternoon (13–18h) vs night/morning
+- **Distance bins:** Close-range (<10 km) vs long-range
+
+All sub-group Brier gaps were within acceptable tolerance — no sub-group-specific regularisation needed.
+
+### Calibration Smoothing (Brier Shield)
+
+Tested clipping thresholds ε ∈ {0, 0.005, 0.01, 0.02, 0.03, 0.05}. OOF-optimal ε=0 (72h targets are all-positive). Applied ε=0.005 as test-set safety hedge (72h: 1.0 → 0.995).
+
+### Residual Analysis (24h Worst Errors)
+
+| Pattern | Count (of 5) |
+|---|---|
+| Night-time fires (20:00–05:00) | 5/5 |
+| Low temporal resolution | 4/5 |
+| Afternoon fires | 0/5 |
+
+Primary blind spot: **night-time fires with sparse temporal data.**
+
+### Ensemble (LR + Gradient Boosting)
+
+| Model | Score | C-index | W-Brier |
+|---|---|---|---|
+| LR only (Phase 3) | 0.8078 | 0.6172 | 0.1106 |
+| GBT only | 0.8680 | 0.6283 | 0.0292 |
+| **Blend (10% LR + 90% GBT)** | **0.8735** | **0.6466** | **0.0293** |
+
+**Best Score: 0.8735 (+0.0657 over Phase 3)**
+
+GBT dramatically improved Brier (0.11 → 0.03) while maintaining ranking power. Final submission uses 10% LR + 90% GBT with ε=0.005 clipping and monotonicity enforcement.
 
 ## Setup
 
