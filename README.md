@@ -42,6 +42,7 @@ WIDS-2026/
 │   ├── sample_submission.csv
 │   └── metaData.csv
 ├── phase1_eda_baseline.ipynb   # EDA, correlation mapping, CV setup, baseline LR
+├── phase2_feature_engineering.ipynb  # Physics-based feature engineering + CV validation
 ├── env/                        # Python 3.14 virtual environment
 └── README.md
 ```
@@ -66,6 +67,41 @@ Notebook: `phase1_eda_baseline.ipynb`
 | Brier Score | 0.1257 ± 0.0297 |
 | Log Loss | 0.4251 ± 0.1269 |
 | **Hybrid Score (OOF)** | **0.8802** |
+
+## Phase 2 — Feature Engineering
+
+Notebook: `phase2_feature_engineering.ipynb`
+
+### Engineered Features (11 new)
+
+| Category | Feature | Intuition |
+|---|---|---|
+| **Kinematic** | `eti_hours` | Estimated time of impact = distance ÷ closing speed |
+| | `log_eti` | Log-ETI for heavy-tail compression |
+| | `threat_momentum` | Growth rate × closing speed — fire's kinetic energy |
+| | `closing_over_radial` | Ratio of closing speed to radial growth |
+| **Spatial-Temporal** | `hour_sin`, `hour_cos` | Cyclic encoding of fire start hour |
+| | `is_afternoon_fire` | Binary flag for 12–18 h (diurnal wind peak) |
+| | `rapid_approach` | Binary flag: closing speed > 500 m/h |
+| | `threat_score` | Composite: growth rate × closing speed ÷ distance² |
+| **Data Quality** | `dist_confidence` | Inverse of distance CI width — narrower = more certain |
+| | `coverage_quality` | Perimeter count × time span of observations |
+
+### Results (Logistic Regression, Stratified 5-Fold CV)
+
+| Pipeline | Features | AUC-ROC | Brier | Hybrid Score |
+|---|---|---|---|---|
+| A) Raw (Phase 1 baseline) | 34 | 0.8947 ± 0.0577 | 0.1257 ± 0.0297 | 0.8802 |
+| B) Raw + Engineered | 45 | 0.8905 ± 0.0647 | 0.1261 ± 0.0374 | 0.8774 |
+| **C) Engineered only** | **11** | **0.8984 ± 0.0432** | **0.1256 ± 0.0137** | **0.8920** |
+
+**Best Hybrid Score: 0.8920 (+0.0118 over Phase 1 baseline)**
+
+Key insights:
+- 11 physics-based features outperform 34 raw features with a simpler, more stable model
+- Variance reduction is significant: AUC std dropped from 0.058 → 0.043, Brier std from 0.030 → 0.014
+- Adding engineered features *on top* of raw features hurt: curse of dimensionality with N=221
+- `threat_momentum` shows strong monotonic signal (Spearman ρ = −0.399 with survival time)
 
 ## Setup
 
