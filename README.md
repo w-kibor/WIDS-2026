@@ -43,7 +43,9 @@ WIDS-2026/
 │   └── metaData.csv
 ├── phase1_eda_baseline.ipynb   # EDA, correlation mapping, CV setup, baseline LR
 ├── phase2_feature_engineering.ipynb  # Physics-based feature engineering + CV validation
-├── env/                        # Python 3.14 virtual environment
+├── phase3_horizon_models.ipynb      # Per-horizon calibrated classifiers + submission
+├── submission_phase3.csv            # Competition submission file
+├── env/                             # Python 3.14 virtual environment
 └── README.md
 ```
 
@@ -102,6 +104,41 @@ Key insights:
 - Variance reduction is significant: AUC std dropped from 0.058 → 0.043, Brier std from 0.030 → 0.014
 - Adding engineered features *on top* of raw features hurt: curse of dimensionality with N=221
 - `threat_momentum` shows strong monotonic signal (Spearman ρ = −0.399 with survival time)
+
+## Phase 3 — Horizon-Specific Calibrated Classifiers
+
+Notebook: `phase3_horizon_models.ipynb`
+
+### Approach
+
+- **Survival-aware targets:** For each horizon H, exclude censored samples with `time_to_hit_hours <= H` (unknown outcome)
+- **4 separate models:** One calibrated LR per horizon (12h, 24h, 48h, 72h)
+- **Calibration:** `CalibratedClassifierCV` with Platt scaling (sigmoid), 5-fold stratified CV
+- **Regularization:** Strong L2 (`C=0.05`, `C=0.08` for 48h which carries 40% Brier weight)
+- **Monotonicity:** Post-processing via cumulative maximum ensures P(12h) ≤ P(24h) ≤ P(48h) ≤ P(72h)
+
+### Per-Horizon Results (OOF)
+
+| Horizon | N (after filtering) | Pos Rate | OOF AUC | OOF Brier |
+|---|---|---|---|---|
+| 12h | 215 | 0.228 | 0.8618 | 0.1263 |
+| 24h | 196 | 0.321 | 0.8601 | 0.1562 |
+| 48h | 166 | 0.398 | 0.8738 | 0.1592 |
+| 72h | 69 | 1.000 | — | — (constant P=1.0) |
+
+### Competition Metric (OOF Estimate)
+
+| Component | Value |
+|---|---|
+| C-index (48h, hits) | 0.6172 |
+| Weighted Brier | 0.1106 |
+| **Score = 0.3×C-index + 0.7×(1−Brier)** | **0.8078** |
+
+Key insights:
+- Censorship filtering at 72h removes all negatives (152 censored have time ≤ 72h) — falls back to constant P=1.0
+- 24 monotonicity violations corrected via cumulative maximum
+- 48h model is strongest (AUC=0.8738) — good since it carries 40% of the Brier weight
+- Submission probabilities: 12h mean=0.219, 24h=0.297, 48h=0.366, 72h=1.000
 
 ## Setup
 
